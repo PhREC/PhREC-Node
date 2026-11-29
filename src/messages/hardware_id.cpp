@@ -15,7 +15,7 @@ int compare(const void *a, const void *b) {
     return (*(const uint16_t *)b - *(const uint16_t *)a);
 }
 
-Message Request_Hardware_Id_Handler(Message msg){
+MessageBuffer Request_Hardware_Id_Handler(Message msg){
 
     uint16_t shwid = ShortHWID();
     Message response = {0};
@@ -23,11 +23,13 @@ Message Request_Hardware_Id_Handler(Message msg){
     response.hardwareIdResponse.id = MSG_RESP_HARDWARE_ID;
     response.hardwareIdResponse.hw_id = shwid;
     response.bytes[3] = crc8(response.body, sizeof(response.body));
-    return response;
+    MessageBuffer buffer = {response};
+    buffer.count = 1;
+    return buffer;
 }
 
 // On the node it is usefull to listen to other node's
-Message Hardware_Id_Response_Handler(Message msg){ 
+MessageBuffer Hardware_Id_Response_Handler(Message msg){
     //Keep a sorted list of all hw_ids
 
     //Alternatively we can use a for loop and a counter to fugure out our ID
@@ -41,6 +43,6 @@ Message Hardware_Id_Response_Handler(Message msg){
     //node_id = (uint16_t*)bsearch(&hw_id, hw_ids, 255, sizeof(uint16_t), compare) - hw_ids;
     
     //We dont wanna respond to this message, just return an invalid message
-    return (Message){.raw = 0};
+    return MessageBuffer_Empty();
 }
 

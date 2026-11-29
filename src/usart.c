@@ -134,8 +134,10 @@ void HAL_UART_MspDeInit(UART_HandleTypeDef* uartHandle){
 }
 
 //
-void Transmit_Delay(UART_HandleTypeDef *huart, uint8_t data, int size, int delay){  
-  //HAL_UART_Transmit(huart, data, size, 1);
+void Transmit_Delay(UART_HandleTypeDef *huart, MessageBuffer messages, int delay){
+  for (uint8_t i = 0; i < messages.count; ++i) {
+    //HAL_UART_Transmit(huart, messages.messages[i].bytes, sizeof(Message), 1);
+  }
 }
 
 void UART_RxCpltCallback(UART_HandleTypeDef *huart){
@@ -158,11 +160,12 @@ void UART_RxCpltCallback(UART_HandleTypeDef *huart){
   // TODO :: Check the CRC and see if its for us (xor ID or broadcast)
 
   // Handle Message Protocol
-  Message nmessage = Message_Handler(message);
+  MessageBuffer nmessages = Message_Handler(message);
 
-  if(nmessage.raw == 0){
+  if(nmessages.count == 0){
     //Wasnt a valid message
     HAL_UART_Receive_DMA(huart, rx_buff, sizeof(Message));
+    return;
   }
 
   // TODO :: Implement a soft delay here
@@ -178,7 +181,7 @@ void UART_RxCpltCallback(UART_HandleTypeDef *huart){
   //WAIT FRAME_SIZE / BAUD * MESSAGE_SIZE + BUFFER BYTE COUNT / BAUD
   //Use blocking method so we dont do anything else
   int delay = 0;
-  Transmit_Delay(huart, nmessage.bytes, sizeof(nmessage), delay);
+  Transmit_Delay(huart, nmessages, delay);
 
   //Restart DMA receive
   HAL_UART_Receive_DMA(huart, rx_buff, sizeof(Message));

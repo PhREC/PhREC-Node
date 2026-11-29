@@ -5,7 +5,7 @@
 #include <numeric>
 
 //This message only works in RS485 mode
-Message Assign_Node_Id_Handler(Message msg){
+MessageBuffer Assign_Node_Id_Handler(Message msg){
     //Assign Node ID is a fairly special message
     //Its the only message that ignores the CRC check (This happens in usart)
     Message nmsg = {.id=MSG_RESP_ASSIGN_NODE_ID};
@@ -15,7 +15,9 @@ Message Assign_Node_Id_Handler(Message msg){
         //We failed our checksum, we can't verify that this is valid
         nmsg.assignedNodeIdResponse.assigned_node_id = node_id;
         nmsg.assignedNodeIdResponse.success = 0;
-        return nmsg;
+        MessageBuffer buffer = {nmsg};
+        buffer.count = 1;
+        return buffer;
     }
 
 
@@ -24,19 +26,21 @@ Message Assign_Node_Id_Handler(Message msg){
     nmsg.assignedNodeIdResponse.assigned_node_id = node_id;
     nmsg.assignedNodeIdResponse.success = ~0;
     lock_node_id = 1;
-    return nmsg;
+    MessageBuffer buffer = {nmsg};
+    buffer.count = 1;
+    return buffer;
 }
 
 //Responses are not implemented on PHRec Node atm so return invalid msg
-Message Assign_Node_Id_Response_Handler(Message msg){ return (Message){.raw=0}; }
+MessageBuffer Assign_Node_Id_Response_Handler(Message msg){ return MessageBuffer_Empty(); }
 
 
-Message Validate_Node_Ids_Handler(Message msg){
-    return msg;
+MessageBuffer Validate_Node_Ids_Handler(Message msg){
+    return MessageBuffer_Empty();
 }
 
 //Responses are not implemented on PHRec Node atm so echo msg
-Message Validate_Node_Ids_Response_Handler(Message msg){
+MessageBuffer Validate_Node_Ids_Response_Handler(Message msg){
     //Nothing in the message is usefull to us
     Message nmsg = {.id=MSG_RESP_VALIDATE_NODE_IDS};
     
@@ -46,10 +50,12 @@ Message Validate_Node_Ids_Response_Handler(Message msg){
     nmsg.validateNodeIdResponse.random_val = rand();
     nmsg.validateNodeIdResponse.node_id = node_id;
 
-    return nmsg;
+    MessageBuffer buffer = {nmsg};
+    buffer.count = 1;
+    return buffer;
 }
 
-Message Randomize_Node_Ids_Handler(Message msg){ 
+MessageBuffer Randomize_Node_Ids_Handler(Message msg){
     
 //Nothing in the message is usefull to us
     Message nmsg = {.id=MSG_RESP_RANDOMIZE_NODE_IDS};
@@ -76,11 +82,13 @@ Message Randomize_Node_Ids_Handler(Message msg){
     nmsg.validateNodeIdResponse.random_val = rand();
     nmsg.validateNodeIdResponse.node_id = node_id;
 
-    return nmsg;
+    MessageBuffer buffer = {nmsg};
+    buffer.count = 1;
+    return buffer;
     
 }
 
 //Responses are not implemented on PHRec Node atm so return invalid msg
-Message Randomize_Node_Ids_Response_Handler(Message msg){ 
-    return (Message){.raw=0}; 
+MessageBuffer Randomize_Node_Ids_Response_Handler(Message msg){
+    return MessageBuffer_Empty();
 }

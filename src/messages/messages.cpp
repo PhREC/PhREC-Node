@@ -24,14 +24,14 @@ static inline std::unordered_map<int, MessageHandler> message_handlers = {
 };
 
 int ignore_messages_count = 0;
-Message Message_Handler(Message msg) {
+MessageBuffer Message_Handler(Message msg) {
 
     if(USE_RS485){ //In CAN mode we dont need to do the CRC check
         // We failed our first CRC check
         if(crc8(msg.body, sizeof(msg.body)) != msg.bytes[3]){
             // We failed our second CRC check
             if(crc8(msg.body, sizeof(msg.body)) != msg.bytes[3] ^ node_id){
-                return (Message){.raw = 0};
+                return MessageBuffer_Empty();
             }
         }
     }
@@ -39,17 +39,17 @@ Message Message_Handler(Message msg) {
     //If we got to this point we know the message is for us
     if(ignore_messages_count > 0){
         ignore_messages_count--;
-        return (Message){.raw = 0}; 
+        return MessageBuffer_Empty();
     }
 
     MessageHandler handler = message_handlers[msg.id];
     if(handler == 0){ // We recieved a msg without an associated handler
-        return (Message){.raw = 0};
+        return MessageBuffer_Empty();
     }
     return handler(msg);
 }
 
-Message Request_Ignore_N_Messages_Hander(Message msg){
+MessageBuffer Request_Ignore_N_Messages_Hander(Message msg){
     ignore_messages_count = msg.requestIgnoreNMessages.count;
-    return (Message){.raw=0};
+    return MessageBuffer_Empty();
 }

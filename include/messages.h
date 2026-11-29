@@ -1,4 +1,7 @@
 
+#ifndef PHREC_MESSAGES_H
+#define PHREC_MESSAGES_H
+
 #include <stdint.h>
 #include "utils/crc.h"
 
@@ -205,31 +208,46 @@ typedef union {
     SensorStreamData sensorStreamData;
 } Message;
 
-typedef Message (*MessageHandler)(Message msg);
+// A stream can contain one header and one data message per sensor.
+#define MESSAGE_BUFFER_CAPACITY 17
 
-Message Message_Handler(Message msg);
+typedef struct {
+    Message messages[MESSAGE_BUFFER_CAPACITY];
+    uint8_t count;
+} MessageBuffer;
 
-Message Request_Hardware_Id_Handler(Message msg);
-Message Assign_Node_Id_Handler(Message msg);
-Message Validate_Node_Ids_Handler(Message msg);
-Message Randomize_Node_Ids_Handler(Message msg);
-Message Request_Sensor_Depth_Handler(Message msg);
-Message Request_Ignore_N_Messages_Hander(Message msg);
-Message Request_Sensor_Data_Handler(Message msg);
-Message Request_Sensor_Data_Stream_Header_Handler(Message msg);
-Message Request_Motor_Impulse_Handler(Message msg);
+static inline MessageBuffer MessageBuffer_Empty(void) {
+    MessageBuffer buffer = {0};
+    return buffer;
+}
 
-Message Hardware_Id_Response_Handler(Message msg);
-Message Assign_Node_Id_Response_Handler(Message msg);
-Message Validate_Node_Ids_Response_Handler(Message msg);
-Message Randomize_Node_Ids_Response_Handler(Message msg);
-Message Response_Sensor_Depth_Handler(Message msg);
-Message Response_Sensor_Data_Handler(Message msg);
-Message Response_Sensor_Data_Stream_Header_Handler(Message msg);
-Message Response_Sensor_Data_Stream_Data_Handler(Message msg);
-Message Response_Motor_Impulse_Handler(Message msg);
+typedef MessageBuffer (*MessageHandler)(Message msg);
+
+MessageBuffer Message_Handler(Message msg);
+
+MessageBuffer Request_Hardware_Id_Handler(Message msg);
+MessageBuffer Assign_Node_Id_Handler(Message msg);
+MessageBuffer Validate_Node_Ids_Handler(Message msg);
+MessageBuffer Randomize_Node_Ids_Handler(Message msg);
+MessageBuffer Request_Sensor_Depth_Handler(Message msg);
+MessageBuffer Request_Ignore_N_Messages_Hander(Message msg);
+MessageBuffer Request_Sensor_Data_Handler(Message msg);
+MessageBuffer Request_Sensor_Data_Stream_Header_Handler(Message msg);
+MessageBuffer Request_Motor_Impulse_Handler(Message msg);
+
+MessageBuffer Hardware_Id_Response_Handler(Message msg);
+MessageBuffer Assign_Node_Id_Response_Handler(Message msg);
+MessageBuffer Validate_Node_Ids_Response_Handler(Message msg);
+MessageBuffer Randomize_Node_Ids_Response_Handler(Message msg);
+MessageBuffer Response_Sensor_Depth_Handler(Message msg);
+MessageBuffer Response_Sensor_Data_Handler(Message msg);
+MessageBuffer Response_Sensor_Data_Stream_Header_Handler(Message msg);
+MessageBuffer Response_Sensor_Data_Stream_Data_Handler(Message msg);
+MessageBuffer Response_Motor_Impulse_Handler(Message msg);
 
 
 #ifdef __cplusplus
 }
+#endif
+
 #endif
