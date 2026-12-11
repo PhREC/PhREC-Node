@@ -133,7 +133,9 @@ void HAL_UART_MspDeInit(UART_HandleTypeDef* uartHandle){
   }
 }
 
-//
+// Some datastructure to hold our 
+
+//Ideally we only have one message in our queue but we know that may not always be the case
 void Transmit_Delay(UART_HandleTypeDef *huart, MessageBuffer messages, int delay){
   for (uint8_t i = 0; i < messages.count; ++i) {
     //HAL_UART_Transmit(huart, messages.messages[i].bytes, sizeof(Message), 1);
