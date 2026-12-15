@@ -44,6 +44,12 @@ static uint8_t node_id = 0;
 #endif
 #define FRAME_SIZE 10
 
+//Size of buffer after message
+#define BUFFER_OVERHEAD 1; //Bytes
+
+#define FRAME_TIME ((FRAME_SIZE + BUFFER_OVERHEAD) / BAUD_RATE)
+
+
 #if defined(USE_CAN) && (USE_CAN + 0 != 0)
     #undef USE_RS485
     #undef USE_CAN

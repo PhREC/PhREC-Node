@@ -22,7 +22,14 @@ MessageBuffer Response_Sensor_Data_Handler(Message msg){
 MessageBuffer Request_Sensor_Data_Handler(Message msg){
     uint8_t depth = std::min((uint8_t)msg.requestSensorData.sensor_depth, Sensor::count());
     //FML how am I gonna do this??
-    return MessageBuffer_Empty();
+    MessageBuffer buffer = {0};
+    buffer.count = depth;
+    for(int i = 0; i < depth; i++){
+        buffer.messages[i].sensorDataResponse = Sensor::sensors[i]->getData();
+        buffer.messages[i].id = MSG_RESP_SENSOR_DATA;
+    }
+    
+    return buffer;
 }
 
 MessageBuffer Request_Sensor_Data_Stream_Header_Handler(Message msg){
