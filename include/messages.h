@@ -45,7 +45,7 @@ static uint8_t node_id = 0;
 #define FRAME_SIZE 10
 
 //Size of buffer after message
-#define BUFFER_OVERHEAD 1; //Bytes
+#define BUFFER_OVERHEAD 1 //Bytes
 
 #define FRAME_TIME ((FRAME_SIZE + BUFFER_OVERHEAD) / BAUD_RATE)
 
