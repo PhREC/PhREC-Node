@@ -1,8 +1,10 @@
 #pragma once
 
+#ifdef __cplusplus
 #include <Arduino.h>
 #include <queue>
 #include <functional>
+#endif
 
 extern TIM_HandleTypeDef htim3;
 extern TIM_HandleTypeDef htim14;
@@ -10,6 +12,8 @@ extern TIM_HandleTypeDef htim14;
 uint64_t htim3_time;
 uint64_t htim14_time;
 uint64_t htim14_delta_last;
+
+#ifdef __cplusplus
 
 bool compare(const std::pair<uint64_t, std::function<void()>>& a, const std::pair<uint64_t, std::function<void()>>& b){
     return a.first > b.first;
@@ -38,7 +42,6 @@ std::unordered_map<TIM_HandleTypeDef*, decltype(htim3_queue)*> timer_queues = {
 void DELAY_Call(TIM_HandleTypeDef *htim, uint32_t delay, const std::function<void()> function);
 
 
-#ifdef __cplusplus
 extern "C" {
 #endif
 

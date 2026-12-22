@@ -1,0 +1,338 @@
+protocol:
+  name: PhREC message protocol
+  description: |
+    For example, request ID 1 (`000001`) complements to response ID 62
+    (`111110`), displayed as -2.
+  broadcast_and_addressing: |
+    Each node has an 8-bit Node ID, which can be used to address a specific
+    node.
+
+    When a node receives a message, it checks the CRC-8 in the last 8 bits
+    against the CRC-8 calculated from the first 24 bits XORed with a Node ID:
+
+    $$\text{CRC-8} \equiv \text{crc-8}(MessageData) \oplus \text{NodeID}$$
+
+    Node ID `000` is reserved for broadcast messages because
+    $\text{CRC-8} \oplus \text{0} \equiv \text{CRC-8}$.
+
+    A node accepts messages addressed to its Node ID or to `000`. Invalid
+    messages are dropped.
+  crosstalk: |
+    Because PhREC is a half-duplex RS-485 request-response protocol, broadcast
+    responses need staggered wait times to prevent crosstalk. The wait time is
+    based on the node's ID and the baud rate.
+
+    $$ \text{Bits Per Frame} = \text{Start Bit} + \text{Data Bits} + \text{Parity Bits} + \text{Stop Bits} $$
+
+    $$ \text{Frame Time} = \frac{\text{Bits Per Frame}}{\text{Baud Rate}} $$
+
+    $$ \text{Wait Time} = \text{Node ID} \times \text{Frame Time} \times \text{Response Message Size (bytes)} + \text{Buffer Time} $$
+
+    ### Example: Standard Message (Sensor Depth Request)
+
+    A master broadcasts Request Sensor Depth (message 5) at 115200 baud.
+    Multiple nodes respond at staggered intervals.
+
+    - Baud Rate: 115200 bps
+    - UART frame: 1 start + 8 data + 0 parity + 1 stop = 10 bits per frame
+    - Response message size: 32 bits + 8 bits (4 frames)
+
+    $$\text{Frame Time} = \frac{10 \text{ bits}}{115200 \text{ bps}} = 0.0868 \text{ ms}$$
+
+    With no buffer time:
+
+    - Node 1: `1 × 0.0868 ms × 4 frames = 0.3472 ms`
+    - Node 2: `2 × 0.0868 ms × 4 frames = 0.6944 ms`
+    - Node 3: `3 × 0.0868 ms × 4 frames = 1.0416 ms`
+    - Node 5: `5 × 0.0868 ms × 4 frames = 1.7360 ms`
+
+    Responses are separated by approximately 0.3472 ms.
+api:
+  message_buffer_capacity: 17
+  handlers:
+    - Message_Handler
+    - Request_Hardware_Id_Handler
+    - Assign_Node_Id_Handler
+    - Validate_Node_Ids_Handler
+    - Randomize_Node_Ids_Handler
+    - Request_Sensor_Depth_Handler
+    - Request_Ignore_N_Messages_Hander
+    - Request_Sensor_Data_Handler
+    - Request_Sensor_Data_Stream_Header_Handler
+    - Request_Motor_Impulse_Handler
+    - Hardware_Id_Response_Handler
+    - Assign_Node_Id_Response_Handler
+    - Validate_Node_Ids_Response_Handler
+    - Randomize_Node_Ids_Response_Handler
+    - Response_Sensor_Depth_Handler
+    - Response_Sensor_Data_Handler
+    - Response_Sensor_Data_Stream_Header_Handler
+    - Response_Sensor_Data_Stream_Data_Handler
+    - Response_Motor_Impulse_Handler
+messages:
+  - constant: MSG_RESERVED_EMPTY
+    id: 0
+    category: request
+    name: Reserved for Empty Messages
+    reserved: true
+    description: This is the initial state of the message buffer, so it is defined as nothing.
+  - constant: MSG_REQ_HARDWARE_ID
+    id: 1
+    category: request
+    name: Request Hardware ID
+    struct_name: RequestHardwareId
+    member: requestHardwareId
+    has_message_id: true
+    fields:
+      - {name: config, label: Config, bits: 2}
+    reserved_bits: 16
+    description: |
+      Requests a 16-bit version of a node's 96-bit Hardware ID.
+
+      When a node has not been assigned a Node ID, its response time to
+      broadcast messages varies based on its Hardware ID.
+    configs:
+      - "00: Default"
+      - "01: Auto-Assign Node ID (valid only for broadcast)"
+      - "10: Reserved"
+      - "11: Reserved"
+    response: MSG_RESP_HARDWARE_ID
+  - constant: MSG_REQ_ASSIGN_NODE_ID
+    id: 2
+    category: request
+    name: Assign Node ID
+    struct_name: AssignNodeId
+    member: assignNodeId
+    has_message_id: true
+    fields:
+      - {name: hw_id, label: Hardware ID, bits: 16}
+      - {name: checksum, label: CRC-8 Checksum, bits: 2}
+    description: |
+      Assigns a Node ID to a specific Hardware ID. If no Node ID is specified,
+      the message is ignored.
+
+      Bits 22-23 carry a separate 2-bit checksum so the receiver can validate
+      the CRC-8 before extracting the Node ID:
+
+      - Bit 22: checksum of CRC-8 bits 0-3 (message bits 24-27)
+      - Bit 23: checksum of CRC-8 bits 4-7 (message bits 28-31)
+    response: MSG_RESP_ASSIGN_NODE_ID
+  - constant: MSG_REQ_VALIDATE_NODE_IDS
+    id: 3
+    category: request
+    name: Validate Node ID
+    struct_name: ValidateNodeIds
+    member: validateNodeIds
+    has_message_id: true
+    fields: []
+    reserved_bits: 18
+    description: Requests a node to respond with a validation message.
+    response: MSG_RESP_VALIDATE_NODE_IDS
+  - constant: MSG_REQ_RANDOMIZE_NODE_IDS
+    id: 4
+    category: request
+    name: Randomize Node IDs
+    struct_name: RandomizeNodeIds
+    member: randomizeNodeIds
+    has_message_id: true
+    fields:
+      - {name: config, label: Config, bits: 2}
+    reserved_bits: 16
+    description: |
+      Requests the addressed node to randomize its Node ID to an unused ID.
+      Broadcasting this message invalidates all Node IDs and is highly
+      discouraged: collisions are almost guaranteed due to the
+      [birthday paradox](https://en.wikipedia.org/wiki/Birthday_problem).
+    configs:
+      - "00: Default"
+      - "01: Auto-Assign Node ID (valid only for broadcast)"
+      - "10: Reserved"
+      - "11: Reserved"
+    response: MSG_RESP_RANDOMIZE_NODE_IDS
+  - constant: MSG_REQ_SENSOR_DEPTH
+    id: 5
+    category: request
+    name: Request Sensor Depth
+    struct_name: RequestSensorDepth
+    member: requestSensorDepth
+    has_message_id: true
+    fields: []
+    reserved_bits: 18
+    description: Requests the total number of sensors on the target node.
+    response: MSG_RESP_SENSOR_DEPTH
+  - constant: MSG_REQ_IGNORE_N_MESSAGES
+    id: 6
+    category: request
+    name: Request Ignore n Messages
+    struct_name: RequestIgnoreNMessages
+    member: requestIgnoreNMessages
+    has_message_id: true
+    fields:
+      - {name: count, label: n, bits: 18}
+    description: Tells the node to ignore the next n messages.
+  - constant: MSG_REQ_SENSOR_DATA
+    id: 10
+    category: request
+    name: Request Sensor Data
+    struct_name: RequestSensorData
+    member: requestSensorData
+    has_message_id: true
+    fields:
+      - {name: sensor_depth, label: Sensor Depth, bits: 8}
+    reserved_bits: 10
+    description: |
+      Requests sensor data from the target node, up to the specified maximum
+      number of sensors. Each sensor responds with its own Sensor Data
+      Response. The node waits for the full sensor depth, so keep it small or
+      use Request Sensor Data Stream instead.
+    response: MSG_RESP_SENSOR_DATA
+  - constant: MSG_REQ_SENSOR_DATA_STREAM
+    id: 11
+    category: request
+    name: Request Sensor Data Stream
+    struct_name: RequestSensorDataStream
+    member: requestSensorDataStream
+    has_message_id: true
+    fields:
+      - {name: sensor_depth, label: Sensor Depth, bits: 8}
+    reserved_bits: 10
+    description: |
+      Requests sensor data from the target node, up to the specified maximum
+      number of sensors.
+    response: MSG_RESP_SENSOR_STREAM_HEADER
+  - constant: MSG_REQ_MOTOR_IMPULSE
+    id: 20
+    category: request
+    name: Request Motor Impulse
+    struct_name: RequestMotorImpulse
+    member: requestMotorImpulse
+    has_message_id: true
+    fields:
+      - {name: motor_strength, label: Motor Strength, bits: 18}
+    description: Requests the node to send an impulse to its motor.
+  - constant: MSG_REQ_FIRMWARE_BLIND_UPLOAD
+    id: 30
+    category: request
+    name: Request Firmware Blind Upload
+    struct_name: RequestFirmwareBlindUpload
+    member: requestFirmwareBlindUpload
+    has_message_id: true
+    fields: []
+    reserved_bits: 18
+    description: |
+      Triggers the node to switch to firmware upload mode. The node then
+      listens to data over UART.
+  - constant: MSG_RESP_RESERVED_EMPTY
+    id: 63
+    display_id: -1
+    category: response
+    name: Reserved for Empty Responses
+    reserved: true
+    description: |
+      Responses are defined by their requests. Since request 0 is defined as
+      nothing, response 63 is also nothing.
+    response_to: MSG_RESERVED_EMPTY
+  - constant: MSG_RESP_HARDWARE_ID
+    id: 62
+    display_id: -2
+    category: response
+    name: Hardware ID Response
+    struct_name: HardwareIdResponse
+    member: hardwareIdResponse
+    has_message_id: true
+    fields:
+      - {name: hw_id, label: Hardware ID, bits: 16}
+    reserved_bits: 2
+    description: Responds with the 16-bit version of the node's Hardware ID.
+    response_to: MSG_REQ_HARDWARE_ID
+  - constant: MSG_RESP_ASSIGN_NODE_ID
+    id: 61
+    display_id: -3
+    category: response
+    name: Assigned Node ID Response
+    struct_name: AssignedNodeIdResponse
+    member: assignedNodeIdResponse
+    has_message_id: true
+    fields:
+      - {name: assigned_node_id, label: Assigned Node ID, bits: 8}
+      - {name: success, label: Success, bits: 10}
+    description: |
+      Responds with the newly assigned Node ID. All success bits are 1 if
+      assignment succeeded and 0 if it failed.
+    response_to: MSG_REQ_ASSIGN_NODE_ID
+  - constant: MSG_RESP_VALIDATE_NODE_IDS
+    id: 60
+    display_id: -4
+    category: response
+    name: Validate Node ID Response
+    struct_name: ValidateNodeIdResponse
+    member: validateNodeIdResponse
+    has_message_id: true
+    fields:
+      - {name: random_val, label: 10-bit Random Number, bits: 10}
+      - {name: node_id, label: Node ID, bits: 8}
+    description: |
+      Responds with a 10-bit number and the Node ID. If the CRC fails, a bit
+      flip or crosstalk may have occurred. In the event of crosstalk, send a
+      Randomize Node IDs message to that Node ID to re-establish communication.
+    response_to: MSG_REQ_VALIDATE_NODE_IDS
+  - constant: MSG_RESP_RANDOMIZE_NODE_IDS
+    id: 59
+    display_id: -5
+    category: response
+    name: Randomized Node ID Response
+    struct_name: RandomizedNodeIdResponse
+    member: randomizedNodeIdResponse
+    has_message_id: true
+    fields:
+      - {name: random_val, label: 10-bit Random Number, bits: 10}
+      - {name: node_id, label: Node ID, bits: 8}
+    description: Identical in layout to the Validate Node ID Response.
+    response_to: MSG_REQ_RANDOMIZE_NODE_IDS
+  - constant: MSG_RESP_SENSOR_DEPTH
+    id: 58
+    display_id: -6
+    category: response
+    name: Sensor Depth Response
+    struct_name: SensorDepthResponse
+    member: sensorDepthResponse
+    has_message_id: true
+    fields:
+      - {name: sensor_depth, label: Sensor Depth, bits: 8}
+    reserved_bits: 10
+    description: Responds with the number of sensors on the target node.
+    response_to: MSG_REQ_SENSOR_DEPTH
+  - constant: MSG_RESP_SENSOR_DATA
+    id: 53
+    display_id: -11
+    category: response
+    name: Sensor Data Response
+    struct_name: SensorDataResponse
+    member: sensorDataResponse
+    has_message_id: true
+    fields:
+      - {name: sensor_data, label: Sensor Data, bits: 18}
+    description: Responds with a single sensor's data.
+    response_to: MSG_REQ_SENSOR_DATA
+  - constant: MSG_RESP_SENSOR_STREAM_HEADER
+    id: 52
+    display_id: -12
+    category: response
+    name: Sensor Stream Header
+    struct_name: SensorStreamHeader
+    member: sensorStreamHeader
+    has_message_id: true
+    fields:
+      - {name: sensor_count, label: Sensor Count, bits: 4}
+    reserved_bits: 14
+    description: Begins a sensor stream and indicates the number of sensor data messages.
+    response_to: MSG_REQ_SENSOR_DATA_STREAM
+    related_types:
+      - SensorStreamData
+types:
+  - name: SensorStreamData
+    member: sensorStreamData
+    fields:
+      - {name: sensor_id, label: Sensor ID, bits: 4}
+      - {name: sensor_data, label: Sensor Data, bits: 20}
+    description: A single sensor's data in a stream; this frame has no six-bit message ID.
