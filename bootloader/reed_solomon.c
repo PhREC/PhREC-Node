@@ -16,9 +16,9 @@ int fix_gaps(uint8_t* data, uint8_t* missing, uint8_t size_in, uint8_t size_miss
     return 0;
 }
 
-const FRAME_SIZE = 255;
-const DATA_SIZE = 223;
-const PARITY_SIZE = 32;
+const int FRAME_SIZE = 255;
+const int DATA_SIZE = 223;
+const int PARITY_SIZE = 32;
 
 //Function only valid when size = 255
 uint8_t* reed_solomon(uint8_t data, uint32_t size){

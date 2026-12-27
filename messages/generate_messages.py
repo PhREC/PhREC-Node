@@ -5,19 +5,40 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+platformio_import = globals().get("Import")
+if callable(platformio_import):
+    platformio_import("env")
+    ROOT = Path(globals()["env"].subst("$PROJECT_DIR"))
+else:
+    ROOT = Path(sys.argv[0]).resolve().parent.parent
+
+REQUIREMENTS_PATH = ROOT / "messages" / "requirements.txt"
+
 try:
     import yaml
-except ImportError as exc:
-    raise SystemExit(
-        "PyYAML is required. Install it with: python -m pip install PyYAML"
-    ) from exc
+except ModuleNotFoundError as exc:
+    if exc.name != "yaml":
+        raise
+    print("PyYAML is missing; installing message-generator requirements.")
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "-r",
+            str(REQUIREMENTS_PATH),
+        ],
+        check=True,
+    )
+    import yaml
 
 
-ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "messages" / "protocol.yaml"
 HEADER_PATH = ROOT / "include" / "messages_definitions.h"
 DOCS_PATH = ROOT / "docs" / "messages.md"
@@ -421,15 +442,7 @@ def write_or_check(path: Path, expected: str, check: bool) -> bool:
     return True
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="check whether generated files are up to date without writing them",
-    )
-    args = parser.parse_args()
-
+def generate_outputs(check: bool = False) -> int:
     try:
         schema = load_schema()
         validate_schema(schema)
@@ -437,12 +450,26 @@ def main() -> int:
             (HEADER_PATH, generate_header(schema)),
             (DOCS_PATH, generate_docs(schema)),
         )
-        results = [write_or_check(path, content, args.check) for path, content in outputs]
+        results = [write_or_check(path, content, check) for path, content in outputs]
         return 0 if all(results) else 1
     except (OSError, ValueError, yaml.YAMLError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="check whether generated files are up to date without writing them",
+    )
+    args = parser.parse_args(argv)
+    return generate_outputs(args.check)
+
+
+if callable(platformio_import):
+    if generate_outputs() != 0:
+        raise RuntimeError("Message generation failed.")
+elif __name__ == "__main__":
     raise SystemExit(main())
