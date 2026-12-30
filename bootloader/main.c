@@ -21,14 +21,17 @@
 #include "messages.h"
 #include "utils/short_hwid.h"
 #include "utils/general.h"
+#include "utils/crc.h"
+#include "utils/reed_solomon.h"
 
-//TODO :: FIGURE THE PROPER APP_CODE_START
-#define BOOTLOADER_ADDRESS 0x080000000
-#define APPLICATION_ADDRESS 0x080080000
-#define KILOBYTE_TO_BYTE 1000 
 #define FALSE 0
 #define TRUE 1
 
+extern uint8_t __application_start__;
+extern uint8_t __flash_end__;
+
+#define APPLICATION_ADDRESS ((uint32_t)(uintptr_t)&__application_start__)
+#define FLASH_END_ADDRESS ((uint32_t)(uintptr_t)&__flash_end__)
 
 UART_HandleTypeDef huart1;
 DMA_HandleTypeDef hdma_usart1_rx;
@@ -38,20 +41,22 @@ static void MX_GPIO_Init(void);
 static void MX_DMA_Init(void);
 static void MX_USART1_UART_Init(void);
 static uint8_t rx_message[4];
+static uint32_t address_offset = 0;
 
 //TODO :: APPEND GLOBALS WITH g_
 // A single frame for reed-solomon
 // 255 byes: 223 data bytes + 32 parity bytes
-#define FRAME_SIZE 255
-#define FRAME_DATA_SIZE 223
-#define FRAME_PARITY_SIZE 32
+#define FW_FRAME_DATA_SIZE 223
+#define FW_FRAME_PARITY_SIZE 32
+#define FW_FRAME_SIZE 255
 
-static uint8_t firmware_frame[FRAME_SIZE];
-static uint32_t address_offset = 0;
-static uint8_t firmware_frame_data_size = FRAME_PARITY_SIZE;
+
+static uint8_t firmware_frame[FW_FRAME_SIZE];
 
 static uint8_t waiting = FALSE;
 static uint8_t flash_unlocked = FALSE;
+static uint8_t flash_error = FALSE;
+static uint32_t remaining_firmware_size = 0;
 
 
 
@@ -67,7 +72,7 @@ int main(void){
   MX_DMA_Init();
   MX_USART1_UART_Init();
 
-
+  //This is blocking
   waiting = HAL_UART_Receive(&huart1, rx_message, sizeof(rx_message), 100) == HAL_OK;
   
   // IF we get any error turn on the RED led
@@ -82,6 +87,12 @@ int main(void){
   }
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_SET);
 
+
+  while(flash_error--){ //trick so it blinks a certain number of times
+    HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_2);
+    HAL_Delay(500); //MS
+  }
+
   startApplication();
 
   // If we got to the end if the first place,
@@ -92,14 +103,14 @@ int main(void){
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){
 
   Message message;
-  memcpy(&message.raw, rx_message, sizeof(message));
+  __memcpy__(&message.raw, rx_message, sizeof(message));
 
   //Check our CRC 
-  int crc = crc8(message.body, sizeof(message.body));
+  uint8_t crc = crc8(message.body, sizeof(message.body));
 
   //We cannot use NodeID here for addressing because bootloader doesnt assign it
-  //We will use our HW ID instead
-  if(crc != message.bytes[3] && crc ^ ShortHWID() != message.bytes[3]){
+  //We will listen to all messages ignoring the addressing
+  if(crc != message.bytes[3]){
     //Our message failed to pass validation, just start the old code
     waiting = FALSE;
     return;
@@ -113,13 +124,20 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){
     return;
   }
 
+  remaining_firmware_size = message.requestFirmwareBlindUpload.fw_size;
+  address_offset = 0;
+
+  if(remaining_firmware_size > FLASH_END_ADDRESS - APPLICATION_ADDRESS){
+    flash_error = 12; //Blink 8 times
+    return; // We dont even want to attempt to write the flash
+  }
+
   //We passed our checks lets go into firmware writing mode!!
   flash_unlocked = TRUE;
   HAL_FLASH_Unlock();
   uint32_t startPage = GetPage(APPLICATION_ADDRESS);
-  uint32_t total_flash_size = FLASH_BASE * KILOBYTE_TO_BYTE;
-  uint32_t endPageAdress = APPLICATION_ADDRESS + total_flash_size + (APPLICATION_ADDRESS - BOOTLOADER_ADDRESS);
-  uint32_t endPage = GetPage(endPageAdress);
+  uint32_t endPageAddress = FLASH_END_ADDRESS - 1U;
+  uint32_t endPage = GetPage(endPageAddress);
 
   FLASH_EraseInitTypeDef EraseInitStruct;
   EraseInitStruct.TypeErase = FLASH_TYPEERASE_PAGES;
@@ -133,29 +151,50 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){
     Error_Handler();
   }
 
-
-
+  //We want blocking here because if not we end up continuing to the main program
   //Lets start listening for the firmware
-  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, firmware_frame, sizeof(firmware_frame));
-
+  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, firmware_frame, FW_FRAME_DATA_SIZE * sizeof(firmware_frame));
 }
 
+static int rx_remaining = FW_FRAME_SIZE;
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size){
+  rx_remaining -= Size;
+  if(rx_remaining > 0){
+    firmware_frame[FW_FRAME_SIZE - rx_remaining] = 0x0; //this piece of data got lost
+    rx_remaining--; // we still need to count the dropped data
 
-  if(Size < FRAME_DATA_SIZE){ // We are done transmitting!!
-    waiting = FALSE;
-    return;
+    // Rearm if we still have any rx remaining
+    if(rx_remaining > 0){
+      //Start listening again for the rest of the message
+      HAL_UARTEx_ReceiveToIdle_DMA(&huart1, &firmware_frame[FW_FRAME_SIZE - rx_remaining], rx_remaining * sizeof(firmware_frame));
+    }
   }
-  // firmware_frame
-  uint8_t* corrected = reed_solomon(firmware_frame, FRAME_SIZE);
-  uint64_t* packed = pack_64(corrected, FRAME_DATA_SIZE);
-  uint32_t packed_size = FRAME_DATA_SIZE / sizeof(uint64_t);
-  for(int i = 0; i < packed_size; i++){
-    HAL_FLASH_Program_IT(FLASH_TYPEPROGRAM_DOUBLEWORD, APPLICATION_ADDRESS + address_offset, packed);
-    address_offset += sizeof(uint64_t);
-  }
+  //We recieved all the data for this frame, lets reset our rx_remaining
+  rx_remaining = FW_FRAME_SIZE;
+  
+  // We need to keep track of how many more bytes we have left to write
+  remaining_firmware_size -= rx_remaining;
+  
+  //Now we decode the reed solomon
+  reed_solomon(firmware_frame, FW_FRAME_SIZE);
+  //Our firmware frame should now be error corrected
 
-  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, firmware_frame, sizeof(firmware_frame));
+  //Do loop over first 232 bytes
+  for(int i = 0; i < FW_FRAME_DATA_SIZE - 1; i+=2){
+    //Half word is 2 bytes  
+    uint16_t fw_halfword = (uint16_t)firmware_frame[i] << 8 | firmware_frame[i];
+
+    HAL_FLASH_Program_IT(FLASH_TYPEPROGRAM_HALFWORD, APPLICATION_ADDRESS + address_offset, fw_halfword);
+    address_offset+=2;
+  }
+  uint16_t last_byte = (uint16_t)firmware_frame[FW_FRAME_DATA_SIZE] << 8;
+
+  HAL_FLASH_Program_IT(FLASH_TYPEPROGRAM_HALFWORD, APPLICATION_ADDRESS + address_offset, last_byte);
+  address_offset++; //this doesnt matter lmao
+
+  if(remaining_firmware_size > 0){
+    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, firmware_frame, rx_remaining * sizeof(firmware_frame));
+  }
 }
 
 void startApplication(){

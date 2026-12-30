@@ -5,6 +5,7 @@
 // https://www.cs.cmu.edu/~guyb/realworld/reedsolomon/reed_solomon_codes.html
 // https://www.nayuki.io/page/reed-solomon-error-correcting-code-decoder#peterson-gorenstein-zierler-decoder
 // https://berthub.eu/articles/posts/reed-solomon-for-programmers/
+// https://tomverbeure.github.io/2022/08/07/Reed-Solomon.html
 
 int fix_gaps(uint8_t* data, uint8_t* missing, uint8_t size_in, uint8_t size_missing){
     for (int i = 0; i < size_missing; i++) {
@@ -21,7 +22,7 @@ const int DATA_SIZE = 223;
 const int PARITY_SIZE = 32;
 
 //Function only valid when size = 255
-uint8_t* reed_solomon(uint8_t data, uint32_t size){
+int reed_solomon(uint8_t* data, uint32_t size){
 
 
     //Syndrome calc

@@ -22,12 +22,16 @@
 #ifndef __MAIN_H
 #define __MAIN_H
 
+//TODO :: add a switch for PhREC V2
+//
+#define HAL_SOURCE "stm32f0xx_hal.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /* Includes ------------------------------------------------------------------*/
-#include "stm32f0xx_hal.h"
+#include HAL_SOURCE
 
 void Error_Handler(void);
 void startApplication();

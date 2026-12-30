@@ -217,11 +217,13 @@ messages:
     struct_name: RequestFirmwareBlindUpload
     member: requestFirmwareBlindUpload
     has_message_id: true
-    fields: []
-    reserved_bits: 18
+    fields:
+      - {name: fw_size, label: Firmware Size, bits: 18}
     description: |
       Triggers the node to switch to firmware upload mode. The node then
       listens to data over UART.
+      
+      Firmware size is the the size of the firmware in bytes, both V1 and V2 of the PhREC board have 64KB of flash memory but our message supports up to 262KB
   - constant: MSG_RESP_RESERVED_EMPTY
     id: 63
     display_id: -1

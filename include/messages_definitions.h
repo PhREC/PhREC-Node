@@ -75,6 +75,7 @@ typedef struct {
 
 typedef struct {
     uint32_t id : 6;
+    uint32_t fw_size : 18;
 } RequestFirmwareBlindUpload;
 
 typedef struct {

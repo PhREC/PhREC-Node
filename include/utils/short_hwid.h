@@ -1,7 +1,12 @@
 #include "crc.h"
 
+#ifdef HAL_SOURCE
 //Use arduino for now
+#include HAL_SOURCE
+#elif ARDUINO
 #include <Arduino.h>
+#endif
+
 
 
 // Only used once in bootloader and the main application
