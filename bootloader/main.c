@@ -43,15 +43,7 @@ static void MX_USART1_UART_Init(void);
 static uint8_t rx_message[4];
 static uint32_t address_offset = 0;
 
-//TODO :: APPEND GLOBALS WITH g_
-// A single frame for reed-solomon
-// 255 byes: 223 data bytes + 32 parity bytes
-#define FW_FRAME_DATA_SIZE 223
-#define FW_FRAME_PARITY_SIZE 32
-#define FW_FRAME_SIZE 255
-
-
-static uint8_t firmware_frame[FW_FRAME_SIZE];
+static uint8_t firmware_frame[g_rs_frame_size];
 
 static uint8_t waiting = FALSE;
 static uint8_t flash_unlocked = FALSE;
@@ -128,7 +120,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){
   address_offset = 0;
 
   if(remaining_firmware_size > FLASH_END_ADDRESS - APPLICATION_ADDRESS){
-    flash_error = 12; //Blink 8 times
+    flash_error = 12; // Blink 8 times
     return; // We dont even want to attempt to write the flash
   }
 
@@ -153,42 +145,41 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){
 
   //We want blocking here because if not we end up continuing to the main program
   //Lets start listening for the firmware
-  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, firmware_frame, FW_FRAME_DATA_SIZE * sizeof(firmware_frame));
+  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, firmware_frame, g_rs_data_size * sizeof(firmware_frame));
 }
 
-static int rx_remaining = FW_FRAME_SIZE;
+static int rx_remaining = g_rs_frame_size;
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size){
   rx_remaining -= Size;
   if(rx_remaining > 0){
-    firmware_frame[FW_FRAME_SIZE - rx_remaining] = 0x0; //this piece of data got lost
+    firmware_frame[g_rs_frame_size - rx_remaining] = 0x0; //this piece of data got lost
     rx_remaining--; // we still need to count the dropped data
 
     // Rearm if we still have any rx remaining
     if(rx_remaining > 0){
       //Start listening again for the rest of the message
-      HAL_UARTEx_ReceiveToIdle_DMA(&huart1, &firmware_frame[FW_FRAME_SIZE - rx_remaining], rx_remaining * sizeof(firmware_frame));
+      HAL_UARTEx_ReceiveToIdle_DMA(&huart1, &firmware_frame[g_rs_frame_size - rx_remaining], rx_remaining * sizeof(firmware_frame));
     }
   }
   //We recieved all the data for this frame, lets reset our rx_remaining
-  rx_remaining = FW_FRAME_SIZE;
+  rx_remaining = g_rs_frame_size;
   
   // We need to keep track of how many more bytes we have left to write
   remaining_firmware_size -= rx_remaining;
   
   //Now we decode the reed solomon
-  reed_solomon(firmware_frame, FW_FRAME_SIZE);
+  reed_solomon(firmware_frame, g_rs_frame_size);
   //Our firmware frame should now be error corrected
 
-  //Do loop over first 232 bytes
-  for(int i = 0; i < FW_FRAME_DATA_SIZE - 1; i+=2){
+  //Do loop over first 222 bytes
+  for(int i = 0; i < g_rs_data_size - 1; i+=2){
     //Half word is 2 bytes  
     uint16_t fw_halfword = (uint16_t)firmware_frame[i] << 8 | firmware_frame[i];
 
     HAL_FLASH_Program_IT(FLASH_TYPEPROGRAM_HALFWORD, APPLICATION_ADDRESS + address_offset, fw_halfword);
     address_offset+=2;
   }
-  uint16_t last_byte = (uint16_t)firmware_frame[FW_FRAME_DATA_SIZE] << 8;
-
+  uint16_t last_byte = (uint16_t)firmware_frame[g_rs_data_size] << 8;
   HAL_FLASH_Program_IT(FLASH_TYPEPROGRAM_HALFWORD, APPLICATION_ADDRESS + address_offset, last_byte);
   address_offset++; //this doesnt matter lmao
 

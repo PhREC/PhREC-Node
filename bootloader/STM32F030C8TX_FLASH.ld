@@ -151,6 +151,7 @@ SECTIONS
 
   __bootloader_image_end__ = LOADADDR(.data) + SIZEOF(.data);
   __application_start__ = ((__bootloader_image_end__ + 0x3FF) / 0x400) * 0x400;
+  __flash_start__ = ORIGIN(FLASH);
   __flash_end__ = ORIGIN(FLASH) + LENGTH(FLASH);
   ASSERT(__application_start__ < __flash_end__, "Bootloader leaves no room for application")
 
