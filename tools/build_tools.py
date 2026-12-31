@@ -29,7 +29,7 @@ ctypesgen_command = [
     f"-I{inc_dir}",                       # so headers can find each other
     str(inc_dir / "messages_definitions.h"),
     str(inc_dir / "utils" / "crc.h"),
-    str(inc_dir / "utils" / "reed_solomon.h"),
+    #str(inc_dir / "utils" / "reed_solomon.h"),
     "-o",
     str(tools_dir / "PhREC.py"),
 ]
